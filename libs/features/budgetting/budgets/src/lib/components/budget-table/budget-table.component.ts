@@ -1,12 +1,9 @@
-import { Component, EventEmitter, Input, Output, ViewChild } from '@angular/core';
-import { MatTable, MatTableDataSource } from '@angular/material/table';
+import { Component, EventEmitter, Signal, effect, Input, Output, ViewChild } from '@angular/core';
+import { MatTableDataSource } from '@angular/material/table';
 import { MatPaginator } from '@angular/material/paginator';
 import { MatDialog } from '@angular/material/dialog';
 import { MatSort } from '@angular/material/sort';
 import { Router } from '@angular/router';
-
-import { SubSink } from 'subsink';
-import { Observable, tap } from 'rxjs';
 
 import { Budget, BudgetRecord } from '@app/model/finance/planning/budgets';
 
@@ -21,10 +18,8 @@ import { ChildBudgetsModalComponent } from '../../modals/child-budgets-modal/chi
 })
 
 export class BudgetTableComponent {
-
-  private _sbS = new SubSink();
-
-  @Input() budgets$: Observable<{overview: BudgetRecord[], budgets: any[]}>;
+  // 1. Observables become signals
+  @Input() budgets: Signal<{ overview: BudgetRecord[], budgets: any[] } | null>;
   @Input() canPromote = false;
 
   @Output() doPromote: EventEmitter<void> = new EventEmitter();
@@ -38,15 +33,20 @@ export class BudgetTableComponent {
 
   overviewBudgets: BudgetRecord[] = [];
 
-  constructor(private _router$$: Router,
+  constructor(private _router: Router,
               private _dialog: MatDialog,
   ) { }
 
-  ngOnInit(): void {
-    this._sbS.sink = this.budgets$.pipe(tap((o) => {
-      this.overviewBudgets = o.overview;
-      this.dataSource.data = o.budgets;
-    })).subscribe();
+  // 6. effect() for reactive updates
+  ngOnInit() {
+    effect(() => {
+      const data = this.budgets?.();
+
+      if (!data) return;
+
+      this.overviewBudgets = data.overview;
+      this.dataSource.data = data.budgets;
+    });
   }
 
   /** 
@@ -116,7 +116,8 @@ export class BudgetTableComponent {
   }
 
   goToDetail(budgetId: string, action: string) {
-    this._router$$.navigate(['budgets', budgetId, action]).then(() => this._dialog.closeAll());
+    // Observable to signal
+    this._router.navigate(['budgets', budgetId, action]).then(() => this._dialog.closeAll());
   }
 
   deleteBudget(budget: Budget) {
